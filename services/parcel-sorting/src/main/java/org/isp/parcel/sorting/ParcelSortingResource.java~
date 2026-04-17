@@ -1,0 +1,62 @@
+package org.isp.parcel.sorting;
+
+import io.smallrye.mutiny.Uni;
+import io.smallrye.reactive.messaging.kafka.Record;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.reactive.messaging.Channel;
+import org.eclipse.microprofile.reactive.messaging.Emitter;
+import org.eclipse.microprofile.reactive.messaging.Incoming;
+import org.isp.parcel.model.Parcel;
+import org.isp.parcel.model.SortCriteria;
+import org.isp.parcel.sorting.api.SortingApi;
+
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+
+@Path("/sorting")
+@Produces(MediaType.APPLICATION_JSON)
+public class ParcelSortingResource implements SortingApi {
+
+    private final Map<String, Parcel> parcels = new ConcurrentHashMap<>();
+
+    @Inject
+    @Channel("parcel-sorted")
+    Emitter<Record<String, Parcel>> emitter;
+
+    @Incoming("parcel-registered")
+    public void onParcelRegistered(Record<String, Parcel> record) {
+        parcels.put(record.key(), record.value());
+    }
+
+    @Override
+    @POST
+    @Path("/parcels/{id}/sort")
+    @RolesAllowed("operator")
+    public Uni<Response> sortParcel(@PathParam("id") String id, @Valid SortCriteria sortCriteria) {
+        Parcel parcel = parcels.get(id);
+        if (parcel == null) {
+            return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
+        }
+        // Simple sorting logic: update status if criteria match
+        if (matchesCriteria(parcel, sortCriteria)) {
+            parcel.setStatus(Parcel.StatusEnum.SORTED);
+            emitter.send(Record.of(id, parcel));
+            return Uni.createFrom().item(Response.ok().build());
+        } else {
+            return Uni.createFrom().item(Response.status(Response.Status.BAD_REQUEST).build());
+        }
+    }
+
+    private boolean matchesCriteria(Parcel parcel, SortCriteria criteria) {
+        // Implement sorting logic based on postal code, size, weight, urgency
+        return true; // Simplified
+    }
+}

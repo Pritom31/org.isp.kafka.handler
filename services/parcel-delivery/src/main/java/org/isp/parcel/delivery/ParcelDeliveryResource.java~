@@ -1,0 +1,55 @@
+package org.isp.parcel.delivery;
+
+import io.smallrye.mutiny.Uni;
+import io.smallrye.reactive.messaging.kafka.Record;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.reactive.messaging.Channel;
+import org.eclipse.microprofile.reactive.messaging.Emitter;
+import org.eclipse.microprofile.reactive.messaging.Incoming;
+import org.isp.parcel.delivery.api.DeliveryApi;
+import org.isp.parcel.model.Parcel;
+
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+
+@Path("/delivery")
+@Produces(MediaType.APPLICATION_JSON)
+public class ParcelDeliveryResource implements DeliveryApi {
+
+    private final Map<String, Parcel> parcels = new ConcurrentHashMap<>();
+
+    @Inject
+    @Channel("parcel-delivered")
+    Emitter<Record<String, Parcel>> emitter;
+
+    @Incoming("parcel-registered")
+    public void onParcelRegistered(Record<String, Parcel> record) {
+        parcels.put(record.key(), record.value());
+    }
+
+    @Incoming("parcel-sorted")
+    public void onParcelSorted(Record<String, Parcel> record) {
+        parcels.put(record.key(), record.value());
+    }
+
+    @Override
+    @POST
+    @Path("/parcels/{id}/deliver")
+    @RolesAllowed("courier")
+    public Uni<Response> deliverParcel(@PathParam("id") String id) {
+        Parcel parcel = parcels.get(id);
+        if (parcel == null) {
+            return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
+        }
+        parcel.setStatus(Parcel.StatusEnum.DELIVERED);
+        emitter.send(Record.of(id, parcel));
+        return Uni.createFrom().item(Response.ok().build());
+    }
+}

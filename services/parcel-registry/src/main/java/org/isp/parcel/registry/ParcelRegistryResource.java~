@@ -1,0 +1,41 @@
+package org.isp.parcel.registry;
+
+import io.smallrye.mutiny.Uni;
+import io.smallrye.reactive.messaging.kafka.Record;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.reactive.messaging.Channel;
+import org.eclipse.microprofile.reactive.messaging.Emitter;
+import org.isp.parcel.model.Parcel;
+import org.isp.parcel.registry.api.RegistryApi;
+
+import java.util.UUID;
+
+@Path("/registry")
+@Produces(MediaType.APPLICATION_JSON)
+public class ParcelRegistryResource implements RegistryApi {
+
+    @Inject
+    @Channel("parcel-registered")
+    Emitter<Record<String, Parcel>> emitter;
+
+    @Override
+    @POST
+    @Path("/parcels")
+    @RolesAllowed("admin")
+    public Uni<Response> registerParcel(@Valid Parcel parcel) {
+        parcel.setId(UUID.randomUUID().toString());
+        parcel.setStatus(Parcel.StatusEnum.REGISTERED);
+
+        return Uni.createFrom().item(() -> {
+            emitter.send(Record.of(parcel.getId(), parcel));
+            return Response.status(Response.Status.CREATED).entity(parcel).build();
+        });
+    }
+}

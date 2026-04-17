@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parcel-sorting
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: parcel-sorting
+  template:
+    metadata:
+      labels:
+        app: parcel-sorting
+    spec:
+      containers:
+      - name: parcel-sorting
+        image: parcel-sorting:latest
+        ports:
+        - containerPort: 8083
+        env:
+        - name: SORTING_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-secrets
+              key: sorting-secret
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka-service:9092
+        - name: QUARKUS_OIDC_AUTH_SERVER_URL
+          value: http://keycloak-service:8080/realms/rural-post
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parcel-sorting-service
+spec:
+  selector:
+    app: parcel-sorting
+  ports:
+    - port: 8083
+      targetPort: 8083
+  type: ClusterIP

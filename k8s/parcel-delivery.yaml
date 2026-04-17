@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parcel-delivery
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: parcel-delivery
+  template:
+    metadata:
+      labels:
+        app: parcel-delivery
+    spec:
+      containers:
+      - name: parcel-delivery
+        image: parcel-delivery:latest
+        ports:
+        - containerPort: 8082
+        env:
+        - name: DELIVERY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-secrets
+              key: delivery-secret
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: kafka-service:9092
+        - name: QUARKUS_OIDC_AUTH_SERVER_URL
+          value: http://keycloak-service:8080/realms/rural-post
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parcel-delivery-service
+spec:
+  selector:
+    app: parcel-delivery
+  ports:
+    - port: 8082
+      targetPort: 8082
+  type: ClusterIP
